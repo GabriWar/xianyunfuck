@@ -42,6 +42,7 @@
       [class*="feeds-list-container"] {
         display: grid !important;
         grid-template-columns: repeat(${columns}, 1fr) !important;
+        align-items: start !important;
         gap: 12px !important;
         width: 100% !important;
         max-width: ${maxWidth} !important;
@@ -49,20 +50,12 @@
       }
       [class*="feeds-item-wrap"] {
         width: 100% !important;
+        height: auto !important;
+        display: flex !important;
+        flex-direction: column !important;
       }
-
-      /* Hide original pagination */
-      [class*="pagination"], [class*="Pagination"] {
-        display: none !important;
-      }
-
-      /* Loading indicator */
-      #xianyu-ext-loader {
-        text-align: center;
-        padding: 20px;
-        color: #999;
-        font-size: 14px;
-        grid-column: 1 / -1;
+      [class*="feeds-content"] {
+        flex: 0 0 auto !important;
       }
     `;
   }
@@ -75,107 +68,6 @@
       document.head.appendChild(el);
     }
     el.textContent = buildCSS(columns);
-  }
-
-  // --- Infinite scroll ---
-  let currentPage = 1;
-  let loading = false;
-  let noMore = false;
-
-  function getSearchQuery() {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('q') || '';
-  }
-
-  function getPageUrl(page) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('pageNumber', page);
-    return url.toString();
-  }
-
-  async function loadNextPage() {
-    if (loading || noMore) return;
-    loading = true;
-
-    const feedContainer = document.querySelector('[class*="feeds-list-container"]');
-    if (!feedContainer) { loading = false; return; }
-
-    // Show loader
-    let loader = document.getElementById('xianyu-ext-loader');
-    if (!loader) {
-      loader = document.createElement('div');
-      loader.id = 'xianyu-ext-loader';
-      feedContainer.appendChild(loader);
-    }
-    loader.textContent = 'Loading more...';
-
-    currentPage++;
-
-    try {
-      const resp = await fetch(getPageUrl(currentPage));
-      const html = await resp.text();
-
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(html, 'text/html');
-      const newItems = doc.querySelectorAll('[class*="feeds-item-wrap"]');
-
-      if (newItems.length === 0) {
-        noMore = true;
-        loader.textContent = 'No more results';
-        return;
-      }
-
-      // Insert new items before the loader
-      newItems.forEach(item => {
-        feedContainer.insertBefore(item, loader);
-      });
-
-      loader.textContent = '';
-    } catch (e) {
-      loader.textContent = 'Failed to load more';
-      currentPage--;
-    } finally {
-      loading = false;
-    }
-  }
-
-  // Detect current page number from URL
-  function initPageNumber() {
-    const params = new URLSearchParams(window.location.search);
-    currentPage = parseInt(params.get('pageNumber')) || 1;
-  }
-
-  function setupInfiniteScroll() {
-    initPageNumber();
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting && !loading && !noMore) {
-          loadNextPage();
-        }
-      });
-    }, { rootMargin: '600px' });
-
-    // Watch for the feed container to appear, then observe the footer/end
-    const waitForFeed = setInterval(() => {
-      const feedContainer = document.querySelector('[class*="feeds-list-container"]');
-      if (feedContainer && feedContainer.children.length > 0) {
-        clearInterval(waitForFeed);
-
-        // Create a sentinel element at the end of the feed
-        const sentinel = document.createElement('div');
-        sentinel.id = 'xianyu-ext-sentinel';
-        sentinel.style.height = '1px';
-        sentinel.style.gridColumn = '1 / -1';
-        feedContainer.appendChild(sentinel);
-        observer.observe(sentinel);
-      }
-    }, 500);
-  }
-
-  // Only run infinite scroll on search pages
-  if (window.location.pathname.includes('/search')) {
-    setupInfiniteScroll();
   }
 
   // Load saved column count and apply
